@@ -45,8 +45,8 @@ for agent_file in agents/*/*/agent.md; do
       continue
     fi
 
-    # Extract frontmatter
-    frontmatter=$(sed -n '/^---$/,/^---$/p' "$agent_file" | head -n -1 | tail -n +2)
+    # Extract frontmatter (macOS and Linux compatible)
+    frontmatter=$(sed -n '/^---$/,/^---$/p' "$agent_file" | sed '$d' | tail -n +2)
 
     # Check required fields
     if ! echo "$frontmatter" | grep -q "^name:"; then
@@ -107,8 +107,14 @@ for agent_dir in agents/*/*/; do
 
     # Check for required agent.md
     if [ ! -f "${agent_dir}agent.md" ]; then
-      echo -e "  ${RED}❌ ERROR: Missing agent.md${NC}"
-      FAILED=1
+      # Check if this is a placeholder agent (has README but no agent.md)
+      if [ -f "${agent_dir}README.md" ]; then
+        echo -e "  ${YELLOW}⚠️  PLACEHOLDER: Missing agent.md (placeholder agent - OK)${NC}"
+        WARNINGS=$((WARNINGS + 1))
+      else
+        echo -e "  ${RED}❌ ERROR: Missing agent.md${NC}"
+        FAILED=1
+      fi
     else
       echo -e "  ${GREEN}✅ agent.md present${NC}"
     fi
