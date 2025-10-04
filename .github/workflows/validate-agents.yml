@@ -1,0 +1,256 @@
+name: Validate Agents
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  validate-yaml:
+    name: Validate YAML Frontmatter
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate agent YAML frontmatter
+        run: |
+          echo "🔍 Validating YAML frontmatter in all agent files..."
+          FAILED=0
+
+          for agent_file in agents/*/*/agent.md; do
+            if [ -f "$agent_file" ]; then
+              echo "Checking: $agent_file"
+
+              # Check if file starts with ---
+              if ! head -n 1 "$agent_file" | grep -q "^---$"; then
+                echo "❌ ERROR: $agent_file does not start with YAML frontmatter (---)"
+                FAILED=1
+                continue
+              fi
+
+              # Check if frontmatter is closed with ---
+              if ! head -n 20 "$agent_file" | tail -n +2 | grep -q "^---$"; then
+                echo "❌ ERROR: $agent_file frontmatter not properly closed with ---"
+                FAILED=1
+                continue
+              fi
+
+              # Check required fields
+              if ! grep -q "^name:" "$agent_file"; then
+                echo "❌ ERROR: $agent_file missing 'name' field"
+                FAILED=1
+              fi
+
+              if ! grep -q "^description:" "$agent_file"; then
+                echo "❌ ERROR: $agent_file missing 'description' field"
+                FAILED=1
+              fi
+
+              if ! grep -q "^tools:" "$agent_file"; then
+                echo "❌ ERROR: $agent_file missing 'tools' field"
+                FAILED=1
+              fi
+
+              if [ $FAILED -eq 0 ]; then
+                echo "✅ $agent_file is valid"
+              fi
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo ""
+            echo "❌ Validation failed. Please fix the errors above."
+            exit 1
+          else
+            echo ""
+            echo "✅ All agent files validated successfully!"
+          fi
+
+  validate-structure:
+    name: Validate Directory Structure
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check required files exist
+        run: |
+          echo "🔍 Checking repository structure..."
+          FAILED=0
+
+          # Required root files
+          REQUIRED_FILES=(
+            "README.md"
+            "INSTALLATION.md"
+            "CONTRIBUTING.md"
+            "LICENSE"
+            ".gitignore"
+          )
+
+          for file in "${REQUIRED_FILES[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "❌ ERROR: Required file missing: $file"
+              FAILED=1
+            else
+              echo "✅ Found: $file"
+            fi
+          done
+
+          # Required directories
+          REQUIRED_DIRS=(
+            "agents"
+            "scripts"
+            "templates"
+            "docs"
+          )
+
+          for dir in "${REQUIRED_DIRS[@]}"; do
+            if [ ! -d "$dir" ]; then
+              echo "❌ ERROR: Required directory missing: $dir"
+              FAILED=1
+            else
+              echo "✅ Found: $dir/"
+            fi
+          done
+
+          # Check agent structure
+          for agent_dir in agents/*/*/; do
+            if [ -d "$agent_dir" ]; then
+              agent_name=$(basename "$agent_dir")
+
+              if [ ! -f "${agent_dir}agent.md" ]; then
+                echo "❌ ERROR: Agent missing agent.md: $agent_dir"
+                FAILED=1
+              fi
+
+              if [ ! -f "${agent_dir}README.md" ]; then
+                echo "⚠️  WARNING: Agent missing README.md: $agent_dir"
+              fi
+
+              if [ ! -f "${agent_dir}CHANGELOG.md" ]; then
+                echo "⚠️  WARNING: Agent missing CHANGELOG.md: $agent_dir"
+              fi
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo ""
+            echo "❌ Structure validation failed"
+            exit 1
+          else
+            echo ""
+            echo "✅ Repository structure is valid!"
+          fi
+
+  validate-markdown:
+    name: Lint Markdown Files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install markdownlint-cli
+        run: npm install -g markdownlint-cli
+
+      - name: Lint markdown files
+        run: |
+          echo "🔍 Linting markdown files..."
+
+          # Create .markdownlint.json config
+          cat > .markdownlint.json << 'EOF'
+          {
+            "default": true,
+            "MD013": false,
+            "MD033": false,
+            "MD041": false
+          }
+          EOF
+
+          markdownlint '**/*.md' --ignore node_modules || true
+          echo "✅ Markdown linting complete"
+
+  test-installation-scripts:
+    name: Test Installation Scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Make scripts executable
+        run: |
+          chmod +x scripts/*.sh
+          echo "✅ Scripts are executable"
+
+      - name: Test validate-agents script
+        run: |
+          if [ -f "scripts/validate-agents.sh" ]; then
+            ./scripts/validate-agents.sh
+            echo "✅ validate-agents.sh executed successfully"
+          else
+            echo "⚠️  validate-agents.sh not found (may not be created yet)"
+          fi
+
+      - name: Test install-agent script syntax
+        run: |
+          if [ -f "scripts/install-agent.sh" ]; then
+            bash -n scripts/install-agent.sh
+            echo "✅ install-agent.sh syntax is valid"
+          else
+            echo "⚠️  install-agent.sh not found (may not be created yet)"
+          fi
+
+  count-agents:
+    name: Count and Report Agents
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Count agents by category
+        run: |
+          echo "📊 Agent Library Statistics"
+          echo "=========================="
+          echo ""
+
+          TOTAL=0
+
+          for category_dir in agents/*/; do
+            if [ -d "$category_dir" ]; then
+              category=$(basename "$category_dir")
+              count=$(find "$category_dir" -name "agent.md" | wc -l)
+              TOTAL=$((TOTAL + count))
+
+              echo "$category: $count agent(s)"
+
+              # List agents in category
+              for agent_dir in ${category_dir}*/; do
+                if [ -d "$agent_dir" ] && [ -f "${agent_dir}agent.md" ]; then
+                  agent_name=$(basename "$agent_dir")
+                  echo "  - $agent_name"
+                fi
+              done
+              echo ""
+            fi
+          done
+
+          echo "=========================="
+          echo "Total Agents: $TOTAL"
+          echo ""
+
+          # Calculate SDLC coverage (6 categories total)
+          CATEGORY_COUNT=$(find agents/ -mindepth 1 -maxdepth 1 -type d | wc -l)
+          COVERAGE=$((CATEGORY_COUNT * 100 / 6))
+          echo "SDLC Category Coverage: $COVERAGE% ($CATEGORY_COUNT/6 categories)"

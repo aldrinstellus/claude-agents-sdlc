@@ -1,0 +1,37 @@
+{
+  "name": "claude-agents-sdlc",
+  "version": "1.0.0",
+  "description": "Team library of reusable Claude Code agents for the SDLC",
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "sdlc",
+    "automation",
+    "testing",
+    "development"
+  ],
+  "scripts": {
+    "install:agent": "./scripts/install-agent.sh",
+    "install:all": "./scripts/install-all.sh",
+    "update": "./scripts/update-agents.sh",
+    "validate": "./scripts/validate-agents.sh",
+    "list": "find agents -name 'agent.md' -type f | sed 's|agents/||' | sed 's|/agent.md||'",
+    "count": "echo \"Total agents: $(find agents -name 'agent.md' | wc -l)\"",
+    "test:structure": "bash -c 'for file in scripts/*.sh; do bash -n $file && echo \"✅ $file syntax OK\" || echo \"❌ $file syntax error\"; done'",
+    "postinstall": "chmod +x scripts/*.sh && echo '✅ Installation scripts are now executable'"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ATC/claude-agents-sdlc.git"
+  },
+  "author": "ATC Development Team",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/ATC/claude-agents-sdlc/issues"
+  },
+  "homepage": "https://github.com/ATC/claude-agents-sdlc#readme",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
